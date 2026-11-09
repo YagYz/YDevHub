@@ -422,7 +422,7 @@ for t in tasks:
       echo -e "${C_RED}❌ Hata: Görev ID belirtilmedi.${C_RESET}" >&2
       exit 1
     fi
-    res=$(req POST "/api/v1/tasks" "{\"action\":\"done\",\"id\":${id}}")
+    res=$(req PATCH "/api/v1/tasks" "{\"id\":${id},\"status\":\"done\"}")
     if echo "$res" | grep -q '"success":true'; then
       echo -e "${C_GREEN}✔ Görev [#${id}] tamamlandı olarak işaretlendi.${C_RESET}"
     else
