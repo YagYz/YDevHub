@@ -8,9 +8,7 @@ set -e
 
 CONFIG_FILE="${HOME}/.config/ydevhub/config.json"
 DEFAULT_URL="http://10.10.50.1:3080"
-DEFAULT_KEY="ydh_ed604d18a7a0ebf0c03865c47499206bcdf0c83d"
 DEFAULT_YNETMON_URL="http://10.10.50.1:8765"
-DEFAULT_YNETMON_KEY="ynetmon_secret_hub_key_2026"
 
 # Python 3 / jq Hybrid JSON parser (Zero external dependencies on clean macOS/Linux)
 HAS_JQ="false"
@@ -85,9 +83,9 @@ if [ -f "$CONFIG_FILE" ]; then
 fi
 
 API_URL="${YDEVHUB_API_URL:-${API_URL:-$DEFAULT_URL}}"
-API_KEY="${YDEVHUB_API_KEY:-${API_KEY:-$DEFAULT_KEY}}"
+API_KEY="${YDEVHUB_API_KEY:-${API_KEY:-}}"
 YNETMON_URL="${YNETMON_URL:-${YNETMON_URL:-$DEFAULT_YNETMON_URL}}"
-YNETMON_KEY="${YNETMON_KEY:-${YNETMON_KEY:-$DEFAULT_YNETMON_KEY}}"
+YNETMON_KEY="${YNETMON_KEY:-}"
 
 # Terminal Colors
 C_RESET="\033[0m"
@@ -156,6 +154,12 @@ function req() {
   local method="$1"
   local endpoint="$2"
   local body="$3"
+
+  if [ -z "$API_KEY" ]; then
+    echo -e "${C_RED}❌ Hata: API anahtarı tanımlı değil.${C_RESET}" >&2
+    echo "  YDevHub panelinde Sistem > API Anahtarları bölümünden üret, sonra 'ydev install cli' çalıştır." >&2
+    exit 1
+  fi
 
   local curl_args=(
     -s
@@ -680,14 +684,19 @@ for it in items:
         read -r -p "  YDevHub API URL [${DEFAULT_URL}]: " input_url
         input_url="${input_url:-$DEFAULT_URL}"
 
-        read -r -p "  YDevHub API Key [${DEFAULT_KEY}]: " input_key
-        input_key="${input_key:-$DEFAULT_KEY}"
+        read -r -s -p "  YDevHub API Key (boş: mevcut anahtarı koru): " input_key
+        echo ""
+        input_key="${input_key:-$API_KEY}"
+        if [ -z "$input_key" ]; then
+          echo -e "${C_YELLOW}⚠️  Anahtar girilmedi. Panelde Sistem > API Anahtarları bölümünden üretebilirsin.${C_RESET}"
+        fi
 
         read -r -p "  YNetMon API URL [${DEFAULT_YNETMON_URL}]: " input_ynet_url
         input_ynet_url="${input_ynet_url:-$DEFAULT_YNETMON_URL}"
 
-        read -r -p "  YNetMon API Key [${DEFAULT_YNETMON_KEY}]: " input_ynet_key
-        input_ynet_key="${input_ynet_key:-$DEFAULT_YNETMON_KEY}"
+        read -r -s -p "  YNetMon API Key (boş: mevcut anahtarı koru): " input_ynet_key
+        echo ""
+        input_ynet_key="${input_ynet_key:-$YNETMON_KEY}"
 
         python3 -c "
 import json, sys
@@ -700,6 +709,7 @@ cfg = {
 with open('$CONFIG_FILE', 'w', encoding='utf-8') as f:
     json.dump(cfg, f, indent=2)
 " "$input_url" "$input_key" "$input_ynet_url" "$input_ynet_key"
+        chmod 600 "$CONFIG_FILE"
 
         echo -e "\n${C_GREEN}✔ Ayarlar kaydedildi: ${CONFIG_FILE}${C_RESET}"
         ;;
@@ -717,9 +727,6 @@ with open('$CONFIG_FILE', 'w', encoding='utf-8') as f:
 
         read -r -p "  YNetMon Port [8765]: " port_ynet
         port_ynet="${port_ynet:-8765}"
-
-        read -r -p "  YNetMon API Secret Key [ynetmon_secret_hub_key_2026]: " secret_ynet
-        secret_ynet="${secret_ynet:-ynetmon_secret_hub_key_2026}"
 
         cat << EOF > "${target_dir}/docker-compose.yml"
 services:
