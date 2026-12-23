@@ -68,39 +68,49 @@ export function verifySessionToken(token?: string): boolean {
   return Boolean(session);
 }
 
-export function getApiKey(): string {
-  const db = getDb();
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'api_key'").get() as
-    | { value: string }
-    | undefined;
-
-  if (row?.value) {
-    return row.value;
-  }
-
-  const envKey = process.env.API_KEY?.trim();
-  const generatedKey = envKey || "ydh_" + crypto.randomBytes(24).toString("hex");
-
-  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('api_key', ?)").run(
-    generatedKey
-  );
-  return generatedKey;
+export interface ApiKeyInfo {
+  id: number;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string;
 }
 
-export function setApiKey(newKey: string): void {
-  const db = getDb();
-  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('api_key', ?)").run(
-    newKey.trim()
-  );
+function hashApiKey(key: string): string {
+  return crypto.createHash("sha256").update(key.trim()).digest("hex");
+}
+
+export function listApiKeys(): ApiKeyInfo[] {
+  return getDb()
+    .prepare("SELECT id, name, prefix, created_at, last_used_at FROM api_keys ORDER BY id DESC")
+    .all() as unknown as ApiKeyInfo[];
+}
+
+/** Creates a key and returns its plain text. Only the hash is stored, so it cannot be shown again. */
+export function createApiKey(name: string): { id: number; key: string } {
+  const key = "ydh_" + crypto.randomBytes(24).toString("hex");
+  const info = getDb()
+    .prepare("INSERT INTO api_keys (name, prefix, key_hash) VALUES (?, ?, ?)")
+    .run(name, key.slice(0, 8), hashApiKey(key));
+  return { id: Number(info.lastInsertRowid), key };
+}
+
+export function revokeApiKey(id: number): boolean {
+  return Number(getDb().prepare("DELETE FROM api_keys WHERE id = ?").run(id).changes) > 0;
 }
 
 export function verifyApiKeyCandidate(candidate?: string): boolean {
-  if (!candidate || typeof candidate !== "string") return false;
-  const validKey = getApiKey();
-  if (!validKey) return false;
-  const hashA = crypto.createHash("sha256").update(candidate.trim()).digest("hex");
-  const hashB = crypto.createHash("sha256").update(validKey.trim()).digest("hex");
-  return safeCompareHex(hashA, hashB);
+  if (!candidate || typeof candidate !== "string" || candidate.length > 256) return false;
+  const db = getDb();
+  const row = db
+    .prepare("SELECT id FROM api_keys WHERE key_hash = ?")
+    .get(hashApiKey(candidate)) as { id: number } | undefined;
+  if (!row) return false;
+  // At most one write per minute per key
+  db.prepare(
+    "UPDATE api_keys SET last_used_at = datetime('now') WHERE id = ? AND (last_used_at = '' OR last_used_at < datetime('now', '-1 minute'))"
+  ).run(row.id);
+  return true;
 }
 
 export function verifyAuthOrApiKey(headers: Headers, sessionCookie?: string): boolean {
@@ -141,6 +151,15 @@ function initSchema(db: DatabaseSync) {
       token TEXT PRIMARY KEY,
       created_at TEXT DEFAULT (datetime('now')),
       expires_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS api_keys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      prefix TEXT NOT NULL,
+      key_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT DEFAULT (datetime('now')),
+      last_used_at TEXT DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS login_attempts (
@@ -299,13 +318,26 @@ function initSchema(db: DatabaseSync) {
   db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('morning_summary_time', '08:30')").run();
   db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('morning_summary_last_date', '')").run();
 
-  // Initialize default API key for REST API & CLI integrations
-  const existingApiKey = db
-    .prepare("SELECT value FROM settings WHERE key = 'api_key'")
-    .get() as { value: string } | undefined;
-  if (!existingApiKey) {
-    const defaultApiKey = process.env.API_KEY?.trim() || "ydh_" + crypto.randomBytes(24).toString("hex");
-    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('api_key', ?)").run(defaultApiKey);
+  // Move the old single plain-text key into api_keys. No key is ever created automatically.
+  const legacyKey = db.prepare("SELECT value FROM settings WHERE key = 'api_key'").get() as
+    | { value: string }
+    | undefined;
+  if (legacyKey) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (legacyKey.value.trim()) {
+        db.prepare("INSERT OR IGNORE INTO api_keys (name, prefix, key_hash) VALUES (?, ?, ?)").run(
+          "Eski ortak anahtar",
+          legacyKey.value.trim().slice(0, 8),
+          hashApiKey(legacyKey.value)
+        );
+      }
+      db.prepare("DELETE FROM settings WHERE key = 'api_key'").run();
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
   }
 
   // Seed default commands if commands table is empty

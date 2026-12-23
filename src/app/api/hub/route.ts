@@ -5,11 +5,11 @@ import {
   getUploadsDir,
   SESSION_COOKIE_NAME,
   verifySessionToken,
-  getApiKey,
-  setApiKey,
+  listApiKeys,
+  createApiKey,
+  revokeApiKey,
 } from "@/lib/db";
 import fs from "fs";
-import crypto from "crypto";
 
 function getSystemConfig(db: any) {
   const rows = db.prepare("SELECT key, value FROM settings").all() as Array<{
@@ -52,7 +52,7 @@ function getSystemConfig(db: any) {
     watchtowerInterval: Number(
       map.cfg_watchtower_interval || process.env.WATCHTOWER_POLL_INTERVAL || 60
     ),
-    apiKey: getApiKey(),
+    apiKeys: listApiKeys(),
     ynetmonConfigured: Boolean(map.ynetmon_api_key && map.ynetmon_api_key.trim().length > 0),
     dbSizeKb,
     uploadedFilesCount,
@@ -148,9 +148,6 @@ export async function POST(req: NextRequest) {
             "cfg_watchtower_interval",
             String(Number(payload.watchtowerInterval) || 60)
           );
-        if (payload.apiKey !== undefined && String(payload.apiKey).trim()) {
-          setApiKey(String(payload.apiKey).trim());
-        }
         if (payload.ynetmonApiKey !== undefined) {
           const val = String(payload.ynetmonApiKey).trim();
           if (val) {
@@ -166,15 +163,26 @@ export async function POST(req: NextRequest) {
           systemConfig: getSystemConfig(db),
         });
       }
+    }
 
-      if (action === "regenerate_api_key") {
-        const newKey = "ydh_" + crypto.randomBytes(24).toString("hex");
-        setApiKey(newKey);
-        return NextResponse.json({
-          success: true,
-          apiKey: newKey,
-          systemConfig: getSystemConfig(db),
-        });
+    if (entity === "api_key") {
+      if (action === "create") {
+        const name = String(payload?.name || "").trim().slice(0, 60);
+        if (!name) {
+          return NextResponse.json({ error: "Anahtar adı gerekli" }, { status: 400 });
+        }
+        const { id, key } = createApiKey(name);
+        return NextResponse.json(
+          { success: true, id, key, apiKeys: listApiKeys() },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      if (action === "revoke") {
+        if (!revokeApiKey(Number(payload?.id))) {
+          return NextResponse.json({ error: "Anahtar bulunamadı" }, { status: 404 });
+        }
+        return NextResponse.json({ success: true, apiKeys: listApiKeys() });
       }
     }
 
