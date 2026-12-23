@@ -46,7 +46,7 @@ export function formatBitsPerSec(bps: number): string {
 
 export async function getYNetMonSummary(): Promise<YNetMonSummary | null> {
   const url = getSetting("ynetmon_url") || process.env.YNETMON_URL || "http://10.10.50.1:8765";
-  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "ynetmon_secret_hub_key_2026";
+  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "";
   try {
     const res = await fetch(`${url}/api/v1/integration/summary`, {
       headers: { "X-API-Key": apiKey },
@@ -61,7 +61,7 @@ export async function getYNetMonSummary(): Promise<YNetMonSummary | null> {
 
 export async function getYNetMonAlerts(limit = 10): Promise<Array<any> | null> {
   const url = getSetting("ynetmon_url") || process.env.YNETMON_URL || "http://10.10.50.1:8765";
-  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "ynetmon_secret_hub_key_2026";
+  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "";
   try {
     const res = await fetch(`${url}/api/v1/integration/alerts?limit=${limit}`, {
       headers: { "X-API-Key": apiKey },
@@ -77,7 +77,7 @@ export async function getYNetMonAlerts(limit = 10): Promise<Array<any> | null> {
 
 export async function getYNetMonDevices(limit = 20): Promise<any | null> {
   const url = getSetting("ynetmon_url") || process.env.YNETMON_URL || "http://10.10.50.1:8765";
-  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "ynetmon_secret_hub_key_2026";
+  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "";
   try {
     const res = await fetch(`${url}/api/v1/integration/devices?limit=${limit}`, {
       headers: { "X-API-Key": apiKey },
@@ -92,7 +92,7 @@ export async function getYNetMonDevices(limit = 20): Promise<any | null> {
 
 export async function getYNetMonPackets(limit = 10): Promise<any | null> {
   const url = getSetting("ynetmon_url") || process.env.YNETMON_URL || "http://10.10.50.1:8765";
-  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "ynetmon_secret_hub_key_2026";
+  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "";
   try {
     const res = await fetch(`${url}/api/v1/integration/packets?limit=${limit}`, {
       headers: { "X-API-Key": apiKey },
@@ -107,7 +107,7 @@ export async function getYNetMonPackets(limit = 10): Promise<any | null> {
 
 export async function getYNetMonConnections(): Promise<any | null> {
   const url = getSetting("ynetmon_url") || process.env.YNETMON_URL || "http://10.10.50.1:8765";
-  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "ynetmon_secret_hub_key_2026";
+  const apiKey = getSetting("ynetmon_api_key") || process.env.YNETMON_API_KEY || "";
   try {
     const res = await fetch(`${url}/api/v1/integration/connections`, {
       headers: { "X-API-Key": apiKey },

@@ -18,6 +18,21 @@ import {
   Globe,
 } from "lucide-react";
 
+interface ApiKeyInfo {
+  id: number;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string;
+}
+
+function formatUtc(value: string): string {
+  return new Date(value.replace(" ", "T") + "Z").toLocaleString("tr-TR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
+
 interface BotSystemPanelProps {
   sysConfig: any;
   onSaveSysConfig: (cfg: any) => Promise<void>;
@@ -46,6 +61,11 @@ export default function BotSystemPanel({
   const [botMsg, setBotMsg] = useState("");
   const [testSending, setTestSending] = useState(false);
   const [keyCopied, setKeyCopied] = useState(false);
+  const [apiKeys, setApiKeys] = useState<ApiKeyInfo[]>([]);
+  const [keyName, setKeyName] = useState("");
+  const [newKey, setNewKey] = useState("");
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyMsg, setKeyMsg] = useState("");
   const [ynetmonKeyInput, setYnetmonKeyInput] = useState("");
   const [ynetmonSaving, setYnetmonSaving] = useState(false);
   const [ynetmonMsg, setYnetmonMsg] = useState("");
@@ -88,6 +108,56 @@ export default function BotSystemPanel({
     fetchBotConfig();
     fetchSystemData();
   }, []);
+
+  useEffect(() => {
+    if (Array.isArray(sysConfig?.apiKeys)) setApiKeys(sysConfig.apiKeys);
+  }, [sysConfig?.apiKeys]);
+
+  const callApiKeyAction = async (action: "create" | "revoke", payload: object) => {
+    setKeyBusy(true);
+    setKeyMsg("");
+    try {
+      const res = await fetch("/api/hub", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entity: "api_key", action, payload }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "İşlem başarısız");
+      setApiKeys(data.apiKeys);
+      return data;
+    } catch (err: any) {
+      setKeyMsg(`Hata: ${err.message}`);
+      return null;
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const data = await callApiKeyAction("create", { name: keyName.trim() });
+    if (data) {
+      setNewKey(data.key);
+      setKeyCopied(false);
+      setKeyName("");
+    }
+  };
+
+  const handleCopyKey = async () => {
+    try {
+      // Clipboard access needs HTTPS or localhost; over plain HTTP the field is selected by hand.
+      await navigator.clipboard.writeText(newKey);
+      setKeyCopied(true);
+    } catch {
+      setKeyMsg("Otomatik kopyalanamadı. Anahtara tıklayıp elle kopyala.");
+    }
+  };
+
+  const handleRevokeKey = async (k: ApiKeyInfo) => {
+    if (!window.confirm(`"${k.name}" iptal edilsin mi? Bu anahtarı kullanan uygulama hemen erişimi kaybeder.`)) return;
+    await callApiKeyAction("revoke", { id: k.id });
+  };
 
   const handleSaveBotSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -500,7 +570,7 @@ export default function BotSystemPanel({
             <Key className="w-5 h-5 text-amber-400 shrink-0" />
             <div>
               <h3 className="text-sm font-semibold text-white">
-                REST API & CLI Entegrasyon Anahtarı
+                API Anahtarları
               </h3>
               <p className="text-xs text-zinc-500">
                 Antigravity (AGY) ve terminalden SSH kullanmadan doğrudan not ve görev eklemek için kullanılır.
@@ -513,33 +583,83 @@ export default function BotSystemPanel({
         </div>
 
         <div className="space-y-3 text-xs">
-          <div>
-            <label className="block text-zinc-400 font-medium mb-1">
-              Aktif API Anahtarı (X-API-Key)
+          <form onSubmit={handleCreateKey}>
+            <label htmlFor="api-key-name" className="block text-zinc-400 font-medium mb-1">
+              Yeni anahtar üret (her uygulama için ayrı)
             </label>
             <div className="flex items-center gap-2">
               <input
+                id="api-key-name"
                 type="text"
-                readOnly
-                value={sysConfig?.apiKey || ""}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-sm text-amber-300 font-mono tracking-wider"
+                maxLength={60}
+                placeholder="Uygulama adı, ör. YHeylab"
+                value={keyName}
+                onChange={(e) => setKeyName(e.target.value)}
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-500"
               />
               <button
-                type="button"
-                onClick={() => {
-                  if (sysConfig?.apiKey) {
-                    navigator.clipboard.writeText(sysConfig.apiKey);
-                    setKeyCopied(true);
-                    setTimeout(() => setKeyCopied(false), 2000);
-                  }
-                }}
-                className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl text-xs font-medium flex items-center gap-1.5 transition shrink-0"
+                type="submit"
+                disabled={!keyName.trim() || keyBusy}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white rounded-xl text-xs font-medium transition shrink-0"
               >
-                {keyCopied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                {keyCopied ? "Kopyalandı" : "Kopyala"}
+                Anahtar Üret
               </button>
             </div>
-          </div>
+          </form>
+
+          {newKey && (
+            <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-800 space-y-2">
+              <p className="text-amber-200">
+                Anahtarı şimdi kopyala. Bu sayfadan ayrılınca bir daha gösterilmez.
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  aria-label="Yeni API anahtarı"
+                  value={newKey}
+                  onFocus={(e) => e.target.select()}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-sm text-amber-300 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyKey}
+                  className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl text-xs font-medium flex items-center gap-1.5 transition shrink-0"
+                >
+                  {keyCopied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                  {keyCopied ? "Kopyalandı" : "Kopyala"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {keyMsg && <p role="alert" className="text-rose-400">{keyMsg}</p>}
+
+          {apiKeys.length === 0 ? (
+            <p className="text-zinc-500">Henüz anahtar yok. API ve CLI, anahtar üretilene kadar kapalı.</p>
+          ) : (
+            <ul className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-950">
+              {apiKeys.map((k) => (
+                <li key={k.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-sm text-white truncate">{k.name}</div>
+                    <div className="text-zinc-500">
+                      <span className="font-mono">{k.prefix}…</span> · Oluşturma: {formatUtc(k.created_at)} · Son
+                      kullanım: {k.last_used_at ? formatUtc(k.last_used_at) : "hiç"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={keyBusy}
+                    onClick={() => handleRevokeKey(k)}
+                    className="px-3 py-1.5 border border-rose-900 text-rose-400 hover:bg-rose-950 disabled:opacity-50 rounded-lg font-medium transition shrink-0"
+                  >
+                    İptal Et
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/80 font-mono text-[11px] text-zinc-400 overflow-x-auto space-y-1">
             <div className="text-zinc-500">// Örnek Hızlı Not Ekleme (cURL / HTTP):</div>
@@ -547,7 +667,7 @@ export default function BotSystemPanel({
               curl -X POST http://10.10.50.1:3080/api/v1/notes \
             </div>
             <div className="pl-4 text-zinc-300">
-              -H &quot;X-API-Key: {sysConfig?.apiKey || "ANAHTAR"}&quot; \
+              -H &quot;X-API-Key: ANAHTAR&quot; \
             </div>
             <div className="pl-4 text-zinc-300">
               -H &quot;Content-Type: application/json&quot; \

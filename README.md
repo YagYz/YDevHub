@@ -86,6 +86,8 @@ Featuring a native **two-way Telegram Bot gateway**, YDevHub enables remote voic
 
 YDevHub provides lightweight REST API endpoints secured via `X-API-Key` headers, enabling AI coding agents (Antigravity/AGY) and developer workstations (Linux & macOS) to capture notes, manage tasks, and query network metrics without SSH or direct database access.
 
+There is no built-in API key. Create one key per application in the panel under **API Anahtarları**. A key is shown once, only its SHA-256 hash is stored, and each key can be revoked on its own.
+
 #### 🚀 1-Line Quick Installation (Linux & macOS)
 Install the `ydev` command-line tool on your personal machine with a single command:
 ```bash
@@ -225,6 +227,8 @@ Yerleşik **iki yönlü Telegram Bot köprüsü** sayesinde dışarıdayken hız
 ### ⚡ REST API ve Komut Satırı Aracı (`ydev`)
 
 YDevHub, doğrudan SSH bağlantısı veya SQL çalıştırma zorunluluğunu ortadan kaldıran, `X-API-Key` korumalı hafif REST API uç noktaları ve geliştirici cihazları (Linux & macOS) için yerel bir CLI aracı sunar.
+
+Hazır gelen bir API anahtarı yoktur. Her uygulama için panelde **API Anahtarları** bölümünden ayrı anahtar üretilir. Anahtar yalnızca bir kez gösterilir, veritabanında sadece SHA-256 özeti tutulur ve tek tek iptal edilebilir.
 
 #### 🚀 Tek Satırda Hızlı Kurulum (Linux & macOS)
 Kişisel bilgisayarınıza tek komutla `ydev` komut satırı aracını kurmak için:
