@@ -99,6 +99,9 @@ export function revokeApiKey(id: number): boolean {
   return Number(getDb().prepare("DELETE FROM api_keys WHERE id = ?").run(id).changes) > 0;
 }
 
+const apiKeyLastUsedWriteCache = new Map<number, number>();
+const API_KEY_LAST_USED_INTERVAL_MS = 30 * 60 * 1000;
+
 export function verifyApiKeyCandidate(candidate?: string): boolean {
   if (!candidate || typeof candidate !== "string" || candidate.length > 256) return false;
   const db = getDb();
@@ -106,10 +109,15 @@ export function verifyApiKeyCandidate(candidate?: string): boolean {
     .prepare("SELECT id FROM api_keys WHERE key_hash = ?")
     .get(hashApiKey(candidate)) as { id: number } | undefined;
   if (!row) return false;
-  // At most one write per minute per key
-  db.prepare(
-    "UPDATE api_keys SET last_used_at = datetime('now') WHERE id = ? AND (last_used_at = '' OR last_used_at < datetime('now', '-1 minute'))"
-  ).run(row.id);
+  // At most one write per 30 minutes per key to avoid spinning HDDs
+  const nowMs = Date.now();
+  const lastWrite = apiKeyLastUsedWriteCache.get(row.id) ?? 0;
+  if (nowMs - lastWrite >= API_KEY_LAST_USED_INTERVAL_MS) {
+    apiKeyLastUsedWriteCache.set(row.id, nowMs);
+    db.prepare(
+      "UPDATE api_keys SET last_used_at = datetime('now') WHERE id = ? AND (last_used_at = '' OR last_used_at < datetime('now', '-30 minutes'))"
+    ).run(row.id);
+  }
   return true;
 }
 
@@ -127,6 +135,9 @@ export function getDb(): DatabaseSync {
   if (!dbInstance) {
     dbInstance = new DatabaseSync(DB_PATH);
     dbInstance.exec("PRAGMA journal_mode = WAL;");
+    dbInstance.exec("PRAGMA synchronous = NORMAL;");
+    dbInstance.exec("PRAGMA temp_store = MEMORY;");
+    dbInstance.exec("PRAGMA busy_timeout = 5000;");
     dbInstance.exec("PRAGMA foreign_keys = ON;");
     initSchema(dbInstance);
   }
